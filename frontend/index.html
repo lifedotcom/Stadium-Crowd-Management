@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cricket Stadium Crowd Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --primary: #0a5c36;
+    --primary-dark: #074a2b;
+    --secondary: #c9a227;
+    --success: #2e7d32;
+    --warning: #e6a817;
+    --danger: #c41e3a;
+    --bg: #faf6eb;
+    --surface: #fffdf7;
+    --on-surface: #1b1b1b;
+    --muted: #6b5e4f;
+    --border: #d4c9a8;
+    --radius: 12px;
+    --shadow: 0 2px 12px rgba(10,60,30,0.08);
+    --shadow-md: 0 4px 24px rgba(10,60,30,0.14);
+  }
+  body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--on-surface); min-height: 100vh; }
+
+  /* Screens */
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* AppBar */
+  .appbar {
+    background: var(--primary);
+    color: #fff;
+    padding: 0 24px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: var(--shadow-md);
+    flex-shrink: 0;
+  }
+  .appbar h1 { font-size: 1.2rem; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .appbar-actions { display: flex; gap: 10px; }
+
+  /* Buttons */
+  .btn {
+    padding: 10px 24px;
+    border-radius: 24px;
+    border: none;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); box-shadow: var(--shadow); }
+  .btn-outline { background: transparent; color: var(--primary); border: 2px solid var(--primary); }
+  .btn-outline:hover { background: #e8f5e9; }
+  .btn-ghost { background: transparent; color: #fff; border: 2px solid rgba(255,255,255,0.6); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.1); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-danger:hover { background: #c62828; }
+  .btn-sm { padding: 6px 16px; font-size: 0.8rem; }
+
+  /* Role Selection Screen */
+  #screen-role { justify-content: center; align-items: center; background: linear-gradient(135deg, #0a5c36 0%, #064225 50%, #0a5c36 100%); position: relative; overflow: hidden; }
+  #screen-role::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent, transparent 48%, rgba(255,255,255,0.04) 48%, rgba(255,255,255,0.04) 52%); pointer-events: none; }
+  .role-card {
+    background: rgba(255,255,255,0.95);
+    border-radius: 24px;
+    padding: 56px 48px;
+    text-align: center;
+    max-width: 480px;
+    width: 90%;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.25);
+  }
+  .role-card .logo { font-size: 4rem; margin-bottom: 16px; }
+  .role-card h1 { font-size: 2rem; font-weight: 700; color: var(--primary); margin-bottom: 8px; }
+  .role-card p { color: var(--muted); margin-bottom: 40px; font-size: 1rem; }
+  .role-btns { display: flex; flex-direction: column; gap: 16px; }
+  .role-btn {
+    padding: 18px;
+    border-radius: 16px;
+    border: 2px solid var(--border);
+    background: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transition: all 0.2s;
+    font-family: 'Inter', sans-serif;
+  }
+  .role-btn:hover { border-color: var(--primary); background: #e8f5e9; transform: translateX(4px); }
+  .role-btn .role-icon { font-size: 2rem; }
+  .role-btn .role-text { text-align: left; }
+  .role-btn .role-text h3 { font-size: 1rem; font-weight: 600; color: var(--on-surface); }
+  .role-btn .role-text p { font-size: 0.8rem; color: var(--muted); margin: 0; }
+
+  /* Stadium Selection Screen */
+  #screen-stadium { background: var(--bg); }
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; flex: 1; }
+  .page-title { font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
+  .page-subtitle { color: var(--muted); margin-bottom: 32px; }
+  .stadium-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+  .stadium-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 28px 24px;
+    text-align: center;
+    cursor: pointer;
+    border: 2px solid var(--border);
+    transition: all 0.2s;
+    box-shadow: var(--shadow);
+  }
+  .stadium-card:hover { border-color: var(--primary); transform: translateY(-4px); box-shadow: var(--shadow-md); background: #f0f7e6; }
+  .stadium-card .s-icon { font-size: 3rem; margin-bottom: 12px; }
+  .stadium-card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 6px; line-height: 1.3; }
+  .stadium-card p { font-size: 0.8rem; color: var(--muted); }
+
+  /* Attendee View */
+  #screen-attendee { background: var(--bg); }
+  .recommendation-banner {
+    background: linear-gradient(135deg, #0a5c36, #2e7d32);
+    color: #fff;
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 28px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-shadow: var(--shadow);
+  }
+  .recommendation-banner .rec-icon { font-size: 2rem; }
+  .recommendation-banner h3 { font-size: 1.1rem; font-weight: 600; }
+  .recommendation-banner p { font-size: 0.85rem; opacity: 0.9; margin-top: 2px; }
+  .gates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+  .gate-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px;
+    text-align: center;
+    border: 2px solid var(--border);
+    box-shadow: var(--shadow);
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .gate-card.best { border-color: var(--success); }
+  .gate-card.best::after {
+    content: '🏏 Best';
+    position: absolute;
+    top: 8px; right: -24px;
+    background: var(--success);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 3px 32px;
+    transform: rotate(45deg);
+  }
+  .gate-card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 12px; }
+  .gate-level { font-size: 2.5rem; font-weight: 700; line-height: 1; }
+  .gate-level-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 10px; }
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .badge-clear { background: #e6f4ea; color: #137333; }
+  .badge-busy { background: #fef9e1; color: #b06000; }
+  .badge-overcrowded { background: #fce8e6; color: #c5221f; }
+  .level-clear { color: var(--success); }
+  .level-busy { color: var(--warning); }
+  .level-overcrowded { color: var(--danger); }
+
+  /* Organizer Dashboard */
+  #screen-organizer { background: var(--bg); }
+  .alert-box {
+    background: #fff8e1;
+    border: 1px solid #f9ab00;
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin-bottom: 28px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 0.875rem;
+    color: #7a5000;
+  }
+  .organizer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+  .organizer-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 24px;
+    border: 2px solid var(--border);
+    box-shadow: var(--shadow);
+    transition: border-color 0.2s;
+  }
+  .organizer-card.is-critical { border-color: var(--danger); }
+  .org-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .org-card-header h3 { font-size: 1rem; font-weight: 600; }
+  .org-level-display { font-size: 1.5rem; font-weight: 700; }
+  /* Slider */
+  .slider-wrap { margin-bottom: 16px; }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+    background: linear-gradient(to right, var(--primary) 0%, var(--primary) var(--val), #ddd var(--val), #ddd 100%);
+    margin: 10px 0;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 3px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  }
+  .slider-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+  .org-card-actions { display: flex; gap: 10px; }
+
+  /* Notification Toast */
+  .notification-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  .notification-overlay.show { display: flex; }
+  .notification-dialog {
+    background: var(--surface);
+    border-radius: 20px;
+    padding: 32px;
+    max-width: 440px;
+    width: 90%;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.25);
+    animation: popIn 0.3s ease;
+  }
+  @keyframes popIn {
+    from { transform: scale(0.9); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .notif-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .notif-header .notif-icon { font-size: 2rem; }
+  .notif-header h2 { font-size: 1.2rem; font-weight: 700; color: var(--danger); }
+  .notif-body { font-size: 0.95rem; color: var(--on-surface); margin-bottom: 12px; }
+  .notif-alt {
+    background: #e6f4ea;
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-size: 0.9rem;
+    color: #137333;
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+  .notif-alt strong { display: block; margin-bottom: 4px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* Live pulse animation */
+  .live-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #2e7d32;
+    margin-right: 6px;
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.7); }
+  }
+
+  /* Login Screen */
+  #screen-login { justify-content: center; align-items: center; background: linear-gradient(135deg, #0a5c36 0%, #064225 50%, #0a5c36 100%); position: relative; overflow: hidden; }
+  #screen-login::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent, transparent 48%, rgba(255,255,255,0.04) 48%, rgba(255,255,255,0.04) 52%); pointer-events: none; }
+  .login-card {
+    background: rgba(255,255,255,0.95);
+    border-radius: 24px;
+    padding: 48px 40px;
+    text-align: center;
+    max-width: 420px;
+    width: 90%;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.25);
+  }
+  .login-card .login-icon { font-size: 3rem; margin-bottom: 12px; }
+  .login-card h2 { font-size: 1.6rem; font-weight: 700; color: var(--primary); margin-bottom: 6px; }
+  .login-card p { color: var(--muted); margin-bottom: 28px; font-size: 0.9rem; }
+  .login-field {
+    width: 100%;
+    padding: 14px 16px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.95rem;
+    margin-bottom: 16px;
+    outline: none;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+  }
+  .login-field:focus { border-color: var(--primary); }
+  .login-error {
+    color: var(--danger);
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+    min-height: 20px;
+  }
+  .login-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+
+  /* Loading Screen Animation */
+  #screen-loading { 
+    justify-content: center; 
+    align-items: center; 
+    background: #0a5c36;
+    overflow: hidden;
+    z-index: 2000;
+  }
+  .pitch-line-loading {
+    position: absolute;
+    width: 200%;
+    height: 100%;
+    background: repeating-linear-gradient(90deg, transparent, transparent 48%, rgba(255,255,255,0.05) 48%, rgba(255,255,255,0.05) 52%);
+    transform: rotate(-45deg);
+  }
+  .animation-container {
+    position: relative;
+    width: 300px;
+    height: 300px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .batsman {
+    font-size: 80px;
+    position: absolute;
+    left: 20px;
+    bottom: 50px;
+    transform-origin: bottom center;
+    animation: swing 1s ease-in-out infinite alternate;
+  }
+  .ball-shot {
+    font-size: 30px;
+    position: absolute;
+    opacity: 0;
+    z-index: 2001;
+  }
+  .ball-shot.active {
+    animation: ballFly 1.5s ease-in forwards;
+  }
+  
+  @keyframes swing {
+    0% { transform: rotate(-20deg); }
+    100% { transform: rotate(45deg); }
+  }
+  
+  @keyframes ballFly {
+    0% { 
+      opacity: 1;
+      transform: translate(-60px, 0px) scale(1);
+    }
+    30% {
+      transform: translate(20px, -40px) scale(1.5);
+    }
+    100% {
+      opacity: 1;
+      transform: translate(0, 0) scale(100);
+    }
+  }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .appbar h1 { font-size: 1rem; }
+    .gates-grid { grid-template-columns: repeat(2, 1fr); }
+    .organizer-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SCREEN: Transition Loading -->
+<div id="screen-loading" class="screen">
+  <div class="pitch-line-loading"></div>
+  <div class="animation-container">
+    <div class="batsman">🏏</div>
+    <div class="ball-shot" id="anim-ball">🥎</div>
+  </div>
+  <h2 id="loading-text" style="color: white; margin-top: 40px; font-weight: 300; letter-spacing: 2px;">PREPARING PITCH...</h2>
+</div>
+
+<!-- SCREEN 1: Role Selection -->
+<div id="screen-role" class="screen active">
+  <div class="role-card">
+    <div class="logo">🏏</div>
+    <h1>Cricket Stadium</h1>
+    <p>Real-time crowd management for Indian cricket stadiums</p>
+    <div class="role-btns">
+      <button class="role-btn" onclick="selectRole('attendee')">
+        <span class="role-icon">🏟️</span>
+        <div class="role-text">
+          <h3>I am an Attendee</h3>
+          <p>View live gate status &amp; get recommendations</p>
+        </div>
+      </button>
+      <button class="role-btn" onclick="selectRole('organizer')">
+        <span class="role-icon">📊</span>
+        <div class="role-text">
+          <h3>I am an Organizer</h3>
+          <p>Manage gate congestion &amp; post updates</p>
+        </div>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- SCREEN: Organizer Login -->
+<div id="screen-login" class="screen">
+  <div class="login-card">
+    <div class="login-icon">🔐</div>
+    <h2>Organizer Login</h2>
+    <p>Enter your credentials to access the dashboard</p>
+    <input class="login-field" type="text" id="login-username" placeholder="Username" />
+    <input class="login-field" type="password" id="login-password" placeholder="Password" />
+    <div class="login-error" id="login-error"></div>
+    <div class="login-actions">
+      <button class="btn btn-primary" style="width:100%" onclick="attemptLogin()">Log In</button>
+      <button class="btn btn-outline" style="width:100%" onclick="goBack('role')">← Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- SCREEN 2: Stadium Selection -->
+<div id="screen-stadium" class="screen">
+  <div class="appbar">
+    <h1>🏏 Cricket Stadium</h1>
+    <div class="appbar-actions">
+      <button class="btn btn-ghost btn-sm" onclick="goBack('role')">← Change Role</button>
+    </div>
+  </div>
+  <div class="container">
+    <h2 class="page-title">Select Stadium</h2>
+    <p class="page-subtitle">Choose a stadium to view live gate status</p>
+    <div class="stadium-grid" id="stadium-grid"></div>
+  </div>
+</div>
+
+<!-- SCREEN 3: Attendee View -->
+<div id="screen-attendee" class="screen">
+  <div class="appbar">
+    <h1><span class="live-dot"></span><span id="attendee-stadium-name">Stadium</span></h1>
+    <div class="appbar-actions">
+      <button class="btn btn-ghost btn-sm" onclick="goBack('stadium')">← Back</button>
+    </div>
+  </div>
+  <div class="container">
+    <div class="recommendation-banner" id="recommendation-banner">
+      <div class="rec-icon">🏆</div>
+      <div>
+        <h3 id="rec-gate-name">Recommended Gate</h3>
+        <p id="rec-gate-detail">Currently the least crowded gate</p>
+      </div>
+    </div>
+    <div class="gates-grid" id="attendee-gates-grid"></div>
+  </div>
+</div>
+
+<!-- SCREEN 4: Organizer Dashboard -->
+<div id="screen-organizer" class="screen">
+  <div class="appbar">
+    <h1>🏏 <span id="organizer-stadium-name">Dashboard</span></h1>
+    <div class="appbar-actions">
+      <button class="btn btn-ghost btn-sm" onclick="goBack('stadium')">← Back</button>
+    </div>
+  </div>
+  <div class="container">
+    <div class="alert-box">⚠️ Setting a gate to level 9 or 10 will instantly send an Overcrowded alert to all attendees.</div>
+    <div class="organizer-grid" id="organizer-gates-grid"></div>
+  </div>
+</div>
+
+<!-- Notification Overlay -->
+<div class="notification-overlay" id="notification-overlay">
+  <div class="notification-dialog">
+    <div class="notif-header">
+      <span class="notif-icon">⚠️</span>
+      <h2>Action Required</h2>
+    </div>
+    <p class="notif-body" id="notif-body"></p>
+    <div class="notif-alt" id="notif-alt"></div>
+    <button class="btn btn-primary" style="width:100%" onclick="closeNotification()">Understood</button>
+  </div>
+</div>
+
+<script>
+  const BACKEND = 'http://localhost:3000';
+  let socket;
+  let currentRole = null;
+  let currentStadiumId = null;
+  let stadiumsList = [];
+  let sliderValues = {};
+
+  function transitionTo(id, callback, text = "PREPARING PITCH...") {
+    document.getElementById('loading-text').textContent = text;
+    showScreen('loading');
+    const ball = document.getElementById('anim-ball');
+    ball.classList.remove('active');
+    setTimeout(() => ball.classList.add('active'), 50);
+
+    setTimeout(() => {
+      if (callback) callback();
+      showScreen(id);
+      ball.classList.remove('active');
+    }, 1600);
+  }
+
+  // ─── Navigation ───────────────────────────────────────────────
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + id).classList.add('active');
+  }
+
+  function goBack(target) {
+    if (target === 'role') { 
+      transitionTo('role', null, "CHANGING ROLE..."); 
+    }
+    else if (target === 'stadium') {
+      transitionTo('stadium', () => {
+        if (socket) { socket.disconnect(); socket = null; }
+      }, "SELECTING STADIUM...");
+    }
+  }
+
+  // ─── Role Selection ───────────────────────────────────────────
+  function selectRole(role) {
+    currentRole = role;
+    if (role === 'organizer') {
+      transitionTo('login', null, "SECURE ACCESS...");
+    } else {
+      transitionTo('stadium', () => loadStadiums(), "ENTERING STADIUM...");
+    }
+  }
+
+  // ─── Organizer Login ─────────────────────────────────────────
+  function attemptLogin() {
+    const user = document.getElementById('login-username').value.trim();
+    const pass = document.getElementById('login-password').value;
+    if (user === 'admin' && pass === 'admin123') {
+      document.getElementById('login-error').textContent = '';
+      document.getElementById('login-username').value = '';
+      document.getElementById('login-password').value = '';
+      transitionTo('stadium', () => loadStadiums(), "LOGGING IN...");
+    } else {
+      document.getElementById('login-error').textContent = 'Invalid username or password';
+    }
+  }
+
+  // ─── Load Stadiums ────────────────────────────────────────────
+  async function loadStadiums() {
+    try {
+      const res = await fetch(BACKEND + '/api/stadiums');
+      stadiumsList = await res.json();
+      renderStadiumGrid();
+    } catch (e) {
+      console.error('Failed to load stadiums', e);
+      document.getElementById('stadium-grid').innerHTML =
+        '<p style="color:red">Could not connect to backend at ' + BACKEND + '</p>';
+    }
+  }
+
+  function renderStadiumGrid() {
+    const grid = document.getElementById('stadium-grid');
+    grid.innerHTML = stadiumsList.map(s => `
+      <div class="stadium-card" onclick="selectStadium('${s.id}')">
+        <div class="s-icon">🏏</div>
+        <h3>${s.name}</h3>
+        <p>${s.gateCount} Gates</p>
+      </div>`).join('');
+  }
+
+  // ─── Select Stadium & Connect Socket ─────────────────────────
+  function selectStadium(stadiumId) {
+    currentStadiumId = stadiumId;
+    sliderValues = {};
+
+    if (socket) socket.disconnect();
+    socket = io(BACKEND);
+
+    socket.on('connect', () => {
+      socket.emit('join_stadium', stadiumId);
+    });
+
+    socket.on('stadium_state', (data) => {
+      updateStadiumUI(data);
+    });
+
+    socket.on('gate_overcrowded', (data) => {
+      showNotification(data);
+    });
+
+    const target = currentRole === 'attendee' ? 'attendee' : 'organizer';
+    transitionTo(target, null, "LOADING DATA...");
+  }
+
+  // ─── Update UI from state ─────────────────────────────────────
+  function updateStadiumUI(data) {
+    const name = data.name;
+    document.getElementById('attendee-stadium-name').textContent = name;
+    document.getElementById('organizer-stadium-name').textContent = name;
+
+    const sorted = [...data.gates].sort((a, b) => a.busyness - b.busyness);
+    const bestGate = sorted[0];
+
+    // Attendee view
+    if (bestGate) {
+      document.getElementById('rec-gate-name').textContent = `Use ${bestGate.name}`;
+      document.getElementById('rec-gate-detail').textContent =
+        `Currently the least crowded — Level ${bestGate.busyness}/10`;
+    }
+
+    document.getElementById('attendee-gates-grid').innerHTML = data.gates.map(g => {
+      const lvl = g.busyness;
+      const cls = lvl >= 9 ? 'level-overcrowded' : lvl >= 6 ? 'level-busy' : 'level-clear';
+      const badge = lvl >= 9 ? 'badge-overcrowded' : lvl >= 6 ? 'badge-busy' : 'badge-clear';
+      const label = lvl >= 9 ? 'Overcrowded' : lvl >= 6 ? 'Busy' : 'Clear';
+      const isBest = bestGate && g.id === bestGate.id;
+      return `
+        <div class="gate-card${isBest ? ' best' : ''}">
+          <h3>${g.name}</h3>
+          <div class="gate-level ${cls}">${lvl}</div>
+          <div class="gate-level-label">/ 10</div>
+          <span class="badge ${badge}">${label}</span>
+        </div>`;
+    }).join('');
+
+    // Organizer view
+    document.getElementById('organizer-gates-grid').innerHTML = data.gates.map(g => {
+      const val = sliderValues[g.id] !== undefined ? sliderValues[g.id] : g.busyness;
+      const pct = (val - 1) / 9 * 100;
+      const isCritical = val >= 9;
+      const dispColor = val >= 9 ? '#c41e3a' : val >= 6 ? '#e6a817' : '#2e7d32';
+      return `
+        <div class="organizer-card${isCritical ? ' is-critical' : ''}" id="org-card-${g.id}">
+          <div class="org-card-header">
+            <h3>${g.name}</h3>
+            <span class="org-level-display" id="org-level-${g.id}" style="color:${dispColor}">${val}/10</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" min="1" max="10" step="1" value="${val}"
+              style="--val:${pct}%"
+              id="slider-${g.id}"
+              oninput="onSlider(${g.id}, this.value)" />
+            <div class="slider-labels"><span>1 Clear</span><span>10 Overcrowded</span></div>
+          </div>
+          <div class="org-card-actions">
+            <button class="btn btn-primary btn-sm" style="flex:1" onclick="postUpdate(${g.id})">Update</button>
+            <button class="btn btn-danger btn-sm" onclick="setOvercrowded(${g.id})">Set Overcrowded</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function onSlider(gateId, val) {
+    val = parseInt(val);
+    sliderValues[gateId] = val;
+    const pct = (val - 1) / 9 * 100;
+    const el = document.getElementById('slider-' + gateId);
+    if (el) el.style.setProperty('--val', pct + '%');
+    const lvlEl = document.getElementById('org-level-' + gateId);
+    if (lvlEl) {
+      lvlEl.textContent = val + '/10';
+      lvlEl.style.color = val >= 9 ? '#c41e3a' : val >= 6 ? '#e6a817' : '#2e7d32';
+    }
+    const card = document.getElementById('org-card-' + gateId);
+    if (card) card.classList.toggle('is-critical', val >= 9);
+  }
+
+  function postUpdate(gateId) {
+    const val = sliderValues[gateId] !== undefined ? sliderValues[gateId] : 5;
+    if (socket) {
+      socket.emit('post_update', { stadiumId: currentStadiumId, gateId, busyness: val });
+    }
+  }
+
+  function setOvercrowded(gateId) {
+    sliderValues[gateId] = 10;
+    onSlider(gateId, 10);
+    if (socket) {
+      socket.emit('post_update', { stadiumId: currentStadiumId, gateId, busyness: 10 });
+    }
+  }
+
+  // ─── Notifications ────────────────────────────────────────────
+  function showNotification(data) {
+    document.getElementById('notif-body').textContent = data.message;
+    const alt = data.nearestGate;
+    const altDiv = document.getElementById('notif-alt');
+    if (alt && alt.id) {
+      altDiv.innerHTML = `<strong>✅ Nearest Less Crowded Gate</strong>${alt.message}`;
+    } else {
+      altDiv.innerHTML = alt ? alt.message : 'No alternatives available right now.';
+    }
+    document.getElementById('notification-overlay').classList.add('show');
+  }
+
+  function closeNotification() {
+    document.getElementById('notification-overlay').classList.remove('show');
+  }
+</script>
+</body>
+</html>
